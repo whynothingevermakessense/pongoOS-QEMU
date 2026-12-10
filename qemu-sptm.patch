@@ -1,0 +1,54 @@
+diff --git a/hw/arm/virt.c b/hw/arm/virt.c
+index 219597c..b2f9faf 100644
+--- a/hw/arm/virt.c
++++ b/hw/arm/virt.c
+@@ -221,7 +221,7 @@ static const MemMapEntry base_memmap[] = {
+     [VIRT_PCIE_PIO] =           { 0x3eff0000, 0x00010000 },
+     [VIRT_PCIE_ECAM] =          { 0x3f000000, 0x01000000 },
+     /* Actual RAM size depends on initial RAM and device memory settings */
+-    [VIRT_MEM] =                { GiB, LEGACY_RAMLIMIT_BYTES },
++    [VIRT_MEM] =                { 0x800000000, LEGACY_RAMLIMIT_BYTES },
+ };
+ 
+ /* Update the docs for highmem-mmio-size when changing this default */
+diff --git a/hw/char/meson.build b/hw/char/meson.build
+index fc3d7ee..1333ff9 100644
+--- a/hw/char/meson.build
++++ b/hw/char/meson.build
+@@ -26,7 +26,7 @@ system_ss.add(when: 'CONFIG_DIVA_GSP', if_true: files('diva-gsp.c'))
+ system_ss.add(when: 'CONFIG_AVR_USART', if_true: files('avr_usart.c'))
+ system_ss.add(when: 'CONFIG_COLDFIRE', if_true: files('mcf_uart.c'))
+ system_ss.add(when: 'CONFIG_DIGIC', if_true: files('digic-uart.c'))
+-system_ss.add(when: 'CONFIG_EXYNOS4', if_true: files('exynos4210_uart.c'))
++system_ss.add(files('exynos4210_uart.c'))
+ system_ss.add(when: 'CONFIG_MAX78000_UART', if_true: files('max78000_uart.c'))
+ system_ss.add(when: 'CONFIG_OMAP', if_true: files('omap_uart.c'))
+ system_ss.add(when: 'CONFIG_RASPI', if_true: files('bcm2835_aux.c'))
+diff --git a/scripts/darwin/dumpregs.py b/scripts/darwin/dumpregs.py
+index 2ab90fc..864ade9 100755
+--- a/scripts/darwin/dumpregs.py
++++ b/scripts/darwin/dumpregs.py
+@@ -224,9 +224,9 @@ def dump_struct(r, is_cpustate=False, is_banked=False):
+     if is_cpustate:
+         if is_banked:
+             if "_GL" in r:
+-                s += f"        .fieldoffset = offsetof(CPUARMState, {(r.split("_GL")[0]+"_gl").lower()}[{el}]),\n"
++                s += f"        .fieldoffset = offsetof(CPUARMState, {(r.split('_GL')[0]+'_gl').lower()}[{el}]),\n"
+             elif "_EL" in r:
+-                s += f"        .fieldoffset = offsetof(CPUARMState, {(r.split("_EL")[0]+"_el").lower()}[{el}]),\n"
++                s += f"        .fieldoffset = offsetof(CPUARMState, {(r.split('_EL')[0]+'_el').lower()}[{el}]),\n"
+             else:
+                 raise ValueError("banked register isn't GL or EL")
+         else:
+diff --git a/target/arm/tcg/meson.build b/target/arm/tcg/meson.build
+index 6cd74d1..97af784 100644
+--- a/target/arm/tcg/meson.build
++++ b/target/arm/tcg/meson.build
+@@ -88,7 +88,6 @@ arm_common_user_system_ss.add(when: 'TARGET_AARCH64', if_true: files(
+ 
+ arm_common_system_ss.add(files(
+   'cpregs-at.c',
+-  'gicv5-cpuif.c',
+   'psci.c',
+   'tlb_helper.c',
+   'tlb-insns.c',
