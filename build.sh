@@ -1,1 +1,1 @@
-docker run --rm -v `pwd`:/pongo checkra1n/build-pongo
+docker run --rm -v `pwd`:/pongoOS-QEMU checkra1n/build-pongo

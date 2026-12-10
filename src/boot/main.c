@@ -24,7 +24,13 @@
 extern void stage3_exit_to_el1_image(void* boot_args, void* boot_entry_point);
 extern void* gboot_args;
 extern void* gboot_entry_point;
+
 void main (void) {
+#ifdef QEMU
+        // In QEMU mode, boot_args is not a valid pointer; call pongo_entry directly
+        // pongo_entry will use its internal gstatic_args
+        pongo_entry(NULL, NULL, stage3_exit_to_el1_image);
+#else
         // hypv or kernel
         if (*(uint8_t*)(gboot_args + 8 + 7)) {
             // kernel
@@ -33,4 +39,5 @@ void main (void) {
             // hypv
             pongo_entry(*(uint64_t**)(gboot_args + 0x20), (void*)*(uint64_t*)(gboot_args + 0x28), stage3_exit_to_el1_image);
         }
+#endif
 }

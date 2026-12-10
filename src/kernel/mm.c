@@ -314,8 +314,8 @@ void lowlevel_setup(uint64_t phys_off, uint64_t phys_size)
     // round to next page
     phys_off += (pgsz-1);
     phys_off &= ~(pgsz-1);
-    map_range_noflush_rw(kCacheableView + phys_off, 0x800000000 + phys_off, phys_size, 3, 1, false); // 0x400000000, 0x800000000, 0x100000000
-    map_range_noflush_rwx(0x800000000ULL + phys_off, 0x800000000 + phys_off, phys_size, 2, 0, false); // 0x800000000ULL, 0x800000000, 0x100000000
+    map_range_noflush_rw(kCacheableView + phys_off, 0x800000000 + phys_off, phys_size, 3, 1, false);
+    map_range_noflush_rwx(0x800000000ULL + phys_off, 0x800000000 + phys_off, phys_size, 2, 0, false);
     // TLB flush is done by enable_mmu_el1
     
     if (!early_heap_base) {
@@ -328,8 +328,11 @@ void lowlevel_setup(uint64_t phys_off, uint64_t phys_size)
     ram_phys_size = phys_size;
 
     if (!(get_el() == 1)) panic("pongoOS runs in EL1 only! did you skip pongoMon?");
-
     set_vbar_el1((uint64_t)&exception_vector);
+    // Map PL011 UART (0x9000000) before enabling MMU so debug output works
+#ifdef QEMU
+    map_range_noflush_rw(0x9000000, 0x9000000, 0x1000, 2, 0, false);
+#endif
     enable_mmu_el1((uint64_t)ttbr0, 0x13A402A00 | (tg0 << 14) | (tg1 << 30) | (t1sz << 16) | t0sz, 0x04ff00, (uint64_t)ttbr1);
 
     kernel_vm_space.ttbr0 = (uint64_t)ttbr0;
@@ -370,7 +373,7 @@ err_t vm_allocate(struct vm_space* vmspace, uint64_t* addr, uint64_t size, vm_fl
     uint32_t vm_scan_base = 0;
     uint64_t vm_scan_size = (VM_SPACE_SIZE / PAGE_SIZE);
     uint32_t found_pages = 0;
-    uint32_t vm_index_start = 0;
+    uint32_t vm_index_start __attribute__((unused)) = 0;
     
     if (flags & VM_FLAGS_FIXED) {
         uint64_t vm_offset = *addr - vmspace->vm_space_base;
@@ -930,7 +933,7 @@ void ttbpage_free_walk(uint64_t base, bool is_tt1) {
 }
 bool tte_walk_get(struct vm_space* vmspace, uint64_t va, uint64_t** tte_out) {
     uint64_t bits = 64ULL;
-    bool is_tt1 = false;
+    bool is_tt1 __attribute__((unused)) = false;
     uint64_t* ttb = NULL;
     if (va & 0x7000000000000000) {
         bits -= t1sz;

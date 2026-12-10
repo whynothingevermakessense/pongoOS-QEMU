@@ -234,8 +234,15 @@ void screen_init() {
 
     if (width > height) scale_factor = 1;
 
+    // Same 6-color diagonal banding as the serial logo (ANSI 41/43/42/46/44/45)
+    static const uint32_t logo_colors[6] = {
+        0xFFFF5555, 0xFFFFFF55, 0xFF55FF55, 0xFF55FFFF, 0xFF5555FF, 0xFFFF55FF
+    };
     uint32_t logo_scaler_factor = 2 * scale_factor;
     if (socnum == 0x8012) logo_scaler_factor = 1;
+#ifdef QEMU
+    logo_scaler_factor = 4;
+#endif
 
     uint32_t logo_x_begin = (gRowPixels / 2) - (16 * logo_scaler_factor);
     uint32_t logo_y_begin = (height / 2) - (16 * logo_scaler_factor);
@@ -244,11 +251,9 @@ void screen_init() {
         uint32_t b = gLogoBitmap[y / logo_scaler_factor];
         for (uint32_t x = 0; x < (32 * logo_scaler_factor); ++x) {
             uint32_t ind = logo_x_begin + x + ((logo_y_begin + y) * gRowPixels);
-            uint32_t curcolor = gFramebuffer[ind];
             if (b & (1 << (x / logo_scaler_factor))) {
-                curcolor ^= 0xFFFFFFFF;
+                gFramebuffer[ind] = logo_colors[((x + y) / logo_scaler_factor) % 6];
             }
-            gFramebuffer[ind] = curcolor;
         }
     }
     

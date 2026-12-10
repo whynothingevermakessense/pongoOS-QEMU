@@ -41,7 +41,7 @@ void serial_early_init() {
     } __packed uart_base;
 
     if (!fdtree_find_prop("pl011@", "reg", &uart_base, sizeof(uart_base))) {
-        screen_puts("did not find uart");
+        panic("did not find uart in device tree");
     }
     uart_base.base_addr = __bswap64(uart_base.base_addr);
     uart_base.size = __bswap64(uart_base.size);

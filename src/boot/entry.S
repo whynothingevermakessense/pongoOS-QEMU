@@ -69,6 +69,32 @@ copyloop_3:
     ret
 
 start$l0:
+#ifdef QEMU
+    // QEMU TCG starts AArch64 CPUs at EL3; drop to EL1 before continuing
+    mrs x16, currentel
+    cmp x16, #0xc         // EL3?
+    b.ne 1f               // skip if already at EL1 or lower
+
+    // Configure SCR_EL3: RW=1 (AArch64 lower ELs), NS=1, HCE=1
+    mov x16, #0x531
+    msr scr_el3, x16
+
+    // SPSR_EL3: M[3:0]=0101 (EL1h), DAIF masked
+    mov x16, #0x3c5
+    msr spsr_el3, x16
+
+    // Set ELR_EL3 to continue at label 1 after eret
+    adr x16, 1f
+    msr elr_el3, x16
+
+    // Set up minimal EL3 exception vector (in case of fault during transition)
+    adr x16, _exception_vector_el3
+    msr vbar_el3, x16
+    isb
+    eret
+
+1:
+#endif
     //mov x1, x0
     mov x1, #4141 // boot args
     mov x0, x9 // boot image

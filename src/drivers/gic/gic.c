@@ -1,6 +1,6 @@
 
-#import <pongo.h>
-#import "gic.h"
+#include <pongo.h>
+#include "gic.h"
 
 // This is taken in large parts from https://github.com/ARM-software/arm-trusted-firmware/blob/master/drivers/arm/gic/v2/
 
@@ -239,6 +239,13 @@ void interrupt_init() {
 
     gicv2_distif_init();
 	gicv2_cpuif_enable();
+
+#ifdef QEMU
+    // The arch timer (PPI 30) is the scheduler's FIQ tick; QEMU leaves it disabled.
+    gicd_write_igroupr(gGicInfo.dist_base, 30, 0); // group 0 -> FIQ
+    gicd_set_ipriorityr(gGicInfo.dist_base, 30, GIC_HIGHEST_SEC_PRIORITY);
+    gicd_set_isenabler(gGicInfo.dist_base, 30);
+#endif
 }
 
 void interrupt_teardown() {

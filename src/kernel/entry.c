@@ -121,12 +121,9 @@ __attribute__((noinline)) void pongo_entry_cached()
     extern char preemption_over;
     preemption_over = 1;
 
-    gDeviceTree = (void*)((uint64_t)gBootArgs->deviceTreeP - gBootArgs->virtBase + gBootArgs->physBase - 0x800000000 + kCacheableView);
-
+#ifdef QEMU
     map_full_ram(gBootArgs->physBase & 0xFFFFFFFF, gBootArgs->memSize);
 
-
-#ifdef QEMU
     // if run in QEMU, the (linux) device tree will be located at the start of RAM
     // see https://www.qemu.org/docs/master/system/arm/virt.html
     gDeviceTree = (void*)(kCacheableView);
@@ -145,6 +142,9 @@ __attribute__((noinline)) void pongo_entry_cached()
     socnum = 0x1337;
     strcpy(soc_name, "qemu");
 #else
+    gDeviceTree = (void*)((uint64_t)gBootArgs->deviceTreeP - gBootArgs->virtBase + gBootArgs->physBase - 0x800000000 + kCacheableView);
+
+    map_full_ram(gBootArgs->physBase & 0xFFFFFFFF, gBootArgs->memSize);
     gIOBase = dt_get_u64_prop_i("arm-io", "ranges", 1);
     gDevType = dt_get_prop("arm-io", "device_type", NULL);
     size_t len = strlen(gDevType) - 3;
@@ -195,11 +195,10 @@ __attribute__((noinline)) void pongo_entry_cached()
 
     screen_init();
 
-
     /*
         Set up main task for scheduling
     */
-    
+
     extern struct vm_space kernel_vm_space;
     task_current()->vm_space = &kernel_vm_space;
     task_current()->cpsr = 0x205;
@@ -207,11 +206,11 @@ __attribute__((noinline)) void pongo_entry_cached()
     task_current()->ttbr1 = kernel_vm_space.ttbr1 | kernel_vm_space.asid;
     task_current()->proc = proc_create(NULL, "kernel", PROC_NO_VM);
     task_current()->proc->vm_space = &kernel_vm_space;
-    
+
     void pongo_main_task();
     task_register(&pongo_task, pongo_main_task);
     task_link(&pongo_task);
-    
+
     /*
         Set up FIQ timer
     */

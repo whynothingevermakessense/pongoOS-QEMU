@@ -144,7 +144,6 @@ void trampoline_entry(void* boot_image, void* boot_args)
         strcpy(boot_image + 0x200, "Stage2 KJC Loader");
         patch_bootloader(boot_image);
     } else {
-        
         gboot_args = boot_args;
         gboot_entry_point = boot_image;
         extern volatile void setup_el1(void * entryp,uint64_t,uint64_t);

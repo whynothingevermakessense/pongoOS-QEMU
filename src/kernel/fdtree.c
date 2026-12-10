@@ -45,7 +45,7 @@ bool fdt_parse_header(void *addr) {
 #ifdef DEBUG
     char buf[200];
     snprintf(buf, sizeof(buf), "magic=%#x mtotalsize=%#x off_dt_struct=%#x off_dt_strings=%#x off_mem_rsvmap=%#x version=%#x last_comp_version=%#x boot_cpuid_phys=%#x size_dt_strings=%#x size_dt_struct=%#x",
-        header->magic, header->totalsize, header->off_dt_struct, header->off_dt_strings, header->off_mem_rsvmap, header->version, header->last_comp_version, header->boot_cpuid_phys, header->size_dt_strings, header->size_dt_struct);
+        gFdtHeader.magic, gFdtHeader.totalsize, gFdtHeader.off_dt_struct, gFdtHeader.off_dt_strings, gFdtHeader.off_mem_rsvmap, gFdtHeader.version, gFdtHeader.last_comp_version, gFdtHeader.boot_cpuid_phys, gFdtHeader.size_dt_strings, gFdtHeader.size_dt_struct);
     screen_puts(buf);
 #endif
     if (gFdtHeader.magic != FDT_HEADER_MAGIC) {
