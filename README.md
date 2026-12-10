@@ -3,54 +3,127 @@ pongoOS for QEMU
 
 ![screenshot](./.github/screenshot.png)
 
+Fork of pongoOS that boots in QEMU (`-M virt`) to an interactive `pongoOS>` shell.
 
-Fork of PongoOS which can be run in QEMU.  Working so far:
-- Framebuffer (ramfb)
-- UART/serial (pl011)
-- Interrupt Controller (GICv2)
-- Device tree parsing
-- QEMU fw_cfg parsing
+Working:
+
+- Framebuffer (ramfb) with the colored checkra1n logo
+- UART/serial (pl011) and the interactive shell
+- GICv2 interrupts and the arch-timer scheduler tick
+- Device tree parsing (the `fdt` command)
+- Host file upload over a second serial (`upload` command), for `modload`, `ramdisk` and `bootr`
 
 Not working:
-- Everything else
 
-It can be run both virtualized using Hypervisor.framework on M1 or emulated with TCG. Although only the latter supports gdb debugging.
+- USB — the SoC's USB gadget controller is not emulated; use `upload` instead
+- Booting XNU — Apple-specific
+- Hardware drivers (MIPI, AES, tz, ...)
 
-You need to use the [utmapp fork](https://github.com/utmapp/qemu) of qemu which has HVF support and working TCG emulation. Apply the following patch to change the memory layout to what pongo expects:
-```patch
-diff --git a/hw/arm/virt.c b/hw/arm/virt.c
-index 27dbeb549e..8a208badcb 100644
---- a/hw/arm/virt.c
-+++ b/hw/arm/virt.c
-@@ -160,7 +160,7 @@ static const MemMapEntry base_memmap[] = {
-     [VIRT_PCIE_PIO] =           { 0x3eff0000, 0x00010000 },
-     [VIRT_PCIE_ECAM] =          { 0x3f000000, 0x01000000 },
-     /* Actual RAM size depends on initial RAM and device memory settings */
--    [VIRT_MEM] =                { GiB, LEGACY_RAMLIMIT_BYTES },
-+    [VIRT_MEM] =                { 0x800000000, LEGACY_RAMLIMIT_BYTES },
- };
+## Build
 
- /*
-```
+The build uses the iOS arm64 toolchain.
 
-### Run with Hypervisor.framework
+On macOS with Xcode and the command-line tools:
+
 ```bash
-qemu-system-aarch64 \
-   -cpu host -M virt,highmem=off -accel hvf \
-   -device loader,file=build/Pongo.bin,addr=0x1000,force-raw=on   \
-   -device loader,addr=0x1000,cpu-num=0 -m 4096 \
-   -device ramfb \
-   -serial stdio
+make clean all
 ```
 
-### Run emulated
+Or build in the bundled Docker image (no local toolchain needed):
+
+```bash
+docker build -t build-pongo .
+docker run --rm -v "$PWD":/pongo build-pongo
+```
+
+Either way the output is `build/Pongo` and the raw `build/Pongo.bin` (via `vmacho`).
+
+The build targets Cortex-A72 (`-mcpu=cortex-a72`) so clang emits LL/SC atomics
+instead of the ARMv8.1 LSE instructions that QEMU's TCG cannot execute here.
+
+## QEMU
+
+pongoOS expects RAM at `0x800000000`, so stock QEMU will not work. Use
+[jprx/qemu-sptm](https://github.com/jprx/qemu-sptm) and apply the bundled patch:
+
+```bash
+git clone https://github.com/jprx/qemu-sptm.git
+cd qemu-sptm
+git checkout bad6336            # tested base commit
+git apply /path/to/pongoOS-QEMU/qemu-sptm.patch
+# build QEMU as usual for your platform
+```
+
+`qemu-sptm.patch` sets the `virt` RAM base to `0x800000000` and fixes a couple
+of build issues on current macOS/Python.
+
+## Run
+
+```bash
+./run.sh          # Cocoa window on macOS; serial console in this terminal
+./run.sh -n       # headless (serial on stdio)
+./run.sh -s       # gdbstub on :1234, VM keeps running (attach after boot)
+./run.sh -S       # gdbstub on :1234, halted at reset (adds -s -S)
+```
+
+`run.sh` boots `build/Pongo.bin` with the QEMU build in `darwin-vm/qemu-sptm`
+(override with `QEMU=/path/to/qemu-system-aarch64`). It wires the upload socket
+(see below) and uses `-serial stdio` for input.
+
+Type at the `pongoOS>` prompt in the terminal running QEMU. The Cocoa window is
+display-only; keyboard input stays on the serial console.
+
+Manual equivalent:
+
 ```bash
 qemu-system-aarch64 \
     -cpu cortex-a72 -M virt -accel tcg \
-    -device loader,file=build/Pongo.bin,addr=0x1000,force-raw=on \
-    -device loader,addr=0x1000,cpu-num=0 -m 4096 \
-    -device ramfb \
-    -serial stdio
+    -device loader,file=build/Pongo.bin,addr=0x800100000,force-raw=on \
+    -device loader,addr=0x800100000,cpu-num=0 -m 4096 \
+    -device ramfb -display cocoa \
+    -chardev socket,id=upload,path=/tmp/pongo-upload.sock,server=on,wait=off \
+    -serial stdio -serial chardev:upload
 ```
 
-Using qemu's `-s -S` arguments, you can attach gdb and step through the execution.
+## Uploading files
+
+The second serial is a chardev socket for host uploads (this is what replaces the
+USB loader in QEMU). At the `pongoOS>` prompt type:
+
+```
+upload
+```
+
+then on the host:
+
+```bash
+python3 scripts/upload_qemu.py <file> [command]
+```
+
+The file is copied into pongo's loader buffer and `command` (default `modload`)
+is queued to run. Examples:
+
+```bash
+python3 scripts/upload_qemu.py example/testmodule/test_module modload
+python3 scripts/upload_qemu.py ramdisk.dmg ramdisk
+python3 scripts/upload_qemu.py image.raw bootr
+```
+
+If `-serial chardev:upload` is omitted, the `upload` command reports that no
+upload UART is present.
+
+## Debugging
+
+QEMU's gdbstub replaces `r2pongo`, which needs USB that QEMU does not provide.
+Start with `./run.sh -s` and attach radare2 (or gdb/lldb) over the remote target:
+
+```bash
+r2 -a arm -b 64 gdb://127.0.0.1:1234
+> s 0x100000000; pd
+```
+
+`-s` starts the stub and keeps the VM running, so attach after the prompt
+appears. `-S` halts at reset and waits for the debugger. TCG only.
+
+Hypervisor.framework (`-accel hvf`) was the original path but is not tested
+with this QEMU fork; use TCG.

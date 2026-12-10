@@ -2,3 +2,4 @@
 build/
 venv
 darwin-vm/
+example/testmodule/test_module

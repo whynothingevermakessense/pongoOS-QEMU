@@ -280,6 +280,8 @@ void shell_main() {
 #ifdef QEMU
     extern void fdt_cmd();
     command_register("fdt", "dump QEMU device tree", fdt_cmd);
+    extern void qemu_upload_cmd();
+    command_register("upload", "load a file from the upload uart", qemu_upload_cmd);
 #endif
 
 #ifdef AUTOBOOT

@@ -4,6 +4,8 @@
 #include "pl011.h"
 
 console_t gConsole;
+static console_t gUploadConsole;
+static char gUploadConsoleReady;
 uint32_t uart_should_drop_rx;
 
 #define write_32(offset, val) *((uint32_t *)(gConsole.base + (offset))) = (val)
@@ -40,7 +42,7 @@ void serial_early_init() {
         uint64_t size;
     } __packed uart_base;
 
-    if (!fdtree_find_prop("pl011@", "reg", &uart_base, sizeof(uart_base))) {
+    if (!fdtree_find_prop("pl011@9000000", "reg", &uart_base, sizeof(uart_base))) {
         panic("did not find uart in device tree");
     }
     uart_base.base_addr = __bswap64(uart_base.base_addr);
@@ -55,6 +57,21 @@ void serial_early_init() {
     gConsole.putc = &console_pl011_putc;
     gConsole.getc = &console_pl011_getc;
     gConsole.flush = &console_pl011_flush;
+
+    // QEMU virt exposes a second PL011 (serial1) at 0x09040000 for host uploads.
+    struct {
+        uint64_t base_addr;
+        uint64_t size;
+    } __packed upload_uart;
+    if (fdtree_find_prop("pl011@9040000", "reg", &upload_uart, sizeof(upload_uart))) {
+        if (!console_pl011_register(__bswap64(upload_uart.base_addr), 24000000, 115200, &gUploadConsole)) {
+            panic("upload uart init failed");
+        }
+        gUploadConsole.putc = &console_pl011_putc;
+        gUploadConsole.getc = &console_pl011_getc;
+        gUploadConsole.flush = &console_pl011_flush;
+        gUploadConsoleReady = 1;
+    }
 
     char reorder[6] = {'1','3','2','6','4','5'};
     char modifier[] = {'\x1b', '[', '4', '1', ';', '1', 'm', 0};
@@ -104,7 +121,7 @@ void serial_init() {
         uint32_t flags;
     } __packed irq;
 
-    if (!fdtree_find_prop("pl011@", "interrupts", &irq, sizeof(irq))) {
+    if (!fdtree_find_prop("pl011@9000000", "interrupts", &irq, sizeof(irq))) {
         panic("did not find uart interrupts");
     }
     irq.type = __bswap32(irq.type);
@@ -122,6 +139,55 @@ void serial_init() {
 
     task_bind_to_irq(irq_task, irq.num + 32);
     enable_interrupts();
+}
+
+#define UPLOAD_MAGIC 0x504F4E47 /* "PONG" */
+
+extern uint8_t *loader_xfer_recv_data;
+extern uint32_t loader_xfer_recv_count;
+extern uint32_t loader_xfer_recv_size;
+extern void resize_loader_xfer_data(uint32_t newsz);
+
+static uint8_t upload_getc() {
+    int c;
+    while ((c = gUploadConsole.getc(&gUploadConsole)) == ERROR_NO_PENDING_CHAR) {
+    }
+    return (uint8_t)c;
+}
+
+static uint32_t upload_read_be32() {
+    uint32_t v = 0;
+    for (int i = 0; i < 4; i++) v = (v << 8) | upload_getc();
+    return v;
+}
+
+void qemu_upload_cmd() {
+    if (!gUploadConsoleReady) {
+        iprintf("[upload] no upload uart; start QEMU with a second -serial\n");
+        return;
+    }
+
+    uint32_t magic = upload_read_be32();
+    uint32_t len = upload_read_be32();
+    if (magic != UPLOAD_MAGIC) {
+        iprintf("[upload] bad magic %#x\n", magic);
+        return;
+    }
+
+    loader_xfer_recv_count = 0;
+    if (len > loader_xfer_recv_size) resize_loader_xfer_data(len);
+    for (uint32_t i = 0; i < len; i++) loader_xfer_recv_data[i] = upload_getc();
+    loader_xfer_recv_count = len;
+
+    // The host appends the command to run (e.g. "modload"); queue it for the shell.
+    char c;
+    while ((c = upload_getc()) != '\n') {
+        if (c != '\r') queue_rx_char(c);
+    }
+    queue_rx_char('\n');
+
+    gUploadConsole.putc('K', &gUploadConsole);
+    iprintf("[upload] %u bytes loaded\n", len);
 }
 
 #endif
