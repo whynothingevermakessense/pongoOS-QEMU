@@ -29,6 +29,10 @@
 #include "aes.h"
 #include "aes_private.h"
 
+#ifdef QEMU
+#include "aes_sw.h"
+#endif
+
 static int (*aes_impl)(uint32_t op, const void *src, void *dst, size_t len, const void *iv, const void *key);
 
 void aes_cmd(const char *cmd, char *args)
@@ -93,7 +97,7 @@ skip:;
     else
     {
         char *s = parts[idx];
-        if(strlen(s) != 2*(0x10 + keylen) || hexparse(iv, s, 0x10) != 0 || hexparse(key, s + 0x10, keylen) != 0)
+        if(strlen(s) != 2*(0x10 + keylen) || hexparse(iv, s, 0x10) != 0 || hexparse(key, s + 0x20, keylen) != 0)
         {
             iprintf("Bad key\n");
             goto help;
@@ -144,6 +148,11 @@ help:;
 
 void aes_init(void)
 {
+#ifdef QEMU
+    // QEMU: no hardware AES engine; use software implementation
+    aes_sw_init();
+    aes_impl = &aes_sw;
+#else
     switch(socnum)
     {
         case 0x8960:
@@ -165,6 +174,7 @@ void aes_init(void)
         default:
             panic("AES: Unsupported SoC");
     }
+#endif
     command_register("aes", "performs AES operations", aes_cmd);
 }
 

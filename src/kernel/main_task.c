@@ -79,7 +79,7 @@ void pongo_main_task() {
     //wdt_disable();
 
     // Set up AES
-    //aes_init();
+    aes_init();
 
     puts("");
     puts("#==================");
